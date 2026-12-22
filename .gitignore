@@ -1,0 +1,7 @@
+/target
+.env
+*.key
+node_modules/
+*.log
+e2e/run.out
+e2e/anvil-state*

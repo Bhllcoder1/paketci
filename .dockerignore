@@ -1,0 +1,26 @@
+# derleme çıktıları
+target/
+/mnt/
+# sürüm denetimi ve editör
+.git/
+.gitignore
+.vscode/
+.idea/
+# gizli bilgiler: asla imaja girmesin
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+# imaj için gerekmeyenler
+e2e/
+node_modules/
+tests/
+examples/
+tools/
+docs/
+README.md
+Dockerfile
+.dockerignore
+Makefile
+*.log
