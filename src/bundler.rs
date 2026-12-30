@@ -435,11 +435,38 @@ impl Bundler {
         self.store.set_status(h, OpStatus::Pending);
     }
 
+    /// Yoldayken havuzdan silinmiş (süresi dolmuş) op'u son duruma taşır; yoksa `Submitted` kalır.
+    async fn resolve_missing(&self, h: &UserOpHash, tx_hash: B256, included: OpStatus) {
+        self.finish_ops(std::slice::from_ref(h));
+        let Some(rec) = self.store.get(h) else {
+            return;
+        };
+        if !matches!(rec.status, OpStatus::Submitted { tx_hash: t } if t == tx_hash) {
+            return;
+        }
+        let status = if self.op_included(&rec.op).await == Some(true) {
+            included
+        } else {
+            OpStatus::Dropped {
+                reason: "expired".into(),
+            }
+        };
+        self.store.set_status(h, status);
+    }
+
     /// Makbuz zaman aşımı sonrası her op için nonce'a bakar (bkz. `track`).
     async fn resolve_timeout(&self, report: &BundleReport) {
         for h in &report.included {
             let Some(entry) = self.pool.get(h) else {
-                self.clear_in_flight(std::slice::from_ref(h));
+                let included = OpStatus::Included {
+                    tx_hash: report.tx_hash,
+                    block_number: 0,
+                    block_hash: B256::ZERO,
+                    success: false,
+                    actual_gas_used: U256::ZERO,
+                    actual_gas_cost: U256::ZERO,
+                };
+                self.resolve_missing(h, report.tx_hash, included).await;
                 continue;
             };
             if self.op_included(&entry.op).await == Some(true) {
@@ -468,7 +495,15 @@ impl Bundler {
         let tx_cost = tx_gas.saturating_mul(receipt.effective_gas_price);
         for h in &report.included {
             let Some(entry) = self.pool.get(h) else {
-                self.clear_in_flight(std::slice::from_ref(h));
+                let included = OpStatus::Included {
+                    tx_hash: receipt.tx_hash,
+                    block_number: receipt.block_number,
+                    block_hash: receipt.block_hash,
+                    success: false,
+                    actual_gas_used: tx_gas,
+                    actual_gas_cost: tx_cost,
+                };
+                self.resolve_missing(h, report.tx_hash, included).await;
                 continue;
             };
             if self.op_included(&entry.op).await == Some(true) {
@@ -1297,6 +1332,24 @@ mod tests {
         tx.send(true).unwrap();
         jh.await.unwrap();
         assert!(e.pool.is_empty());
+        assert_eq!(
+            status(&e, &h),
+            OpStatus::Dropped {
+                reason: "expired".into()
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn yoldayken_suresi_dolan_op_submitted_kalmaz() {
+        let mut c = cfg();
+        c.receipt_timeout_secs = 0;
+        let ch = MockChain::new(vec![]).rcp(vec![Ok(None), Ok(None)]);
+        let e = env_with(ch, vec![wallet()], c);
+        let h = add(&e, 1);
+        let r = e.b.bundle_once(0).await.unwrap().unwrap();
+        e.pool.remove(&[h]); // run() içindeki expire gibi
+        assert!(e.b.track(&r).await.is_err());
         assert_eq!(
             status(&e, &h),
             OpStatus::Dropped {
