@@ -92,11 +92,30 @@ async fn main() -> anyhow::Result<()> {
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
+        kapanis_sinyali().await;
         tracing::info!("kapatılıyor");
     })
     .await?;
     let _ = stop_tx.send(true);
     let _ = bundler_task.await;
     Ok(())
+}
+
+/// Ctrl+C (SIGINT) ya da Unix'te SIGTERM (`docker stop`, systemd) gelene dek bekler.
+async fn kapanis_sinyali() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+            },
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }
