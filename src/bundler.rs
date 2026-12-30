@@ -323,7 +323,8 @@ impl Bundler {
     ///
     /// Makbuz sorgusundaki geçici hatalar zaman aşımına dek yoksayılır. Davranış:
     /// - Makbuz geldi, tx başarılı: her op için `user_op_results` (userOpHash ile eşleşir) içindeki kendi
-    ///   `success/actual_gas_*` değerleri `Included`'a yazılır; sonuç bilinmiyorsa/eşleşmiyorsa tx düzeyine düşülür.
+    ///   `success/actual_gas_*` değerleri `Included`'a yazılır; eşleşen olay yoksa tx düzeyine düşülür. Olaylar 3
+    ///   denemede de okunamazsa `success=false` ve gaz 0 yazılır.
     /// - Makbuz geldi, tx REVERT: op'lar zincire girmemiştir. `entry_point_nonce` ile bakılır; girenler
     ///   `Included{success:false}`, girmeyenler havuzda kalır (yeniden denenir; `max_revert_retries` sonra `Dropped`).
     /// - Makbuz zaman aşımı: aynı tx_hash için son bir makbuz sorgusu yapılır (geç gelen makbuz normal işlenir);
@@ -385,19 +386,38 @@ impl Bundler {
             return Ok(());
         }
 
-        let results = self
-            .rpc(
-                "user_op_results",
-                self.chain.user_op_results(receipt.tx_hash),
-            )
-            .await
-            .unwrap_or_default();
+        // Olaylar okunamazsa birkaç kez yeniden dene: iç çağrısı revert eden op başarılı yazılmasın.
+        let mut results = None;
+        for deneme in 1..=3 {
+            match self
+                .rpc(
+                    "user_op_results",
+                    self.chain.user_op_results(receipt.tx_hash),
+                )
+                .await
+            {
+                Ok(r) => {
+                    results = Some(r);
+                    break;
+                }
+                Err(e) => {
+                    tracing::warn!(tx = %receipt.tx_hash, deneme, error = %e, "user_op_results failed");
+                    if deneme < 3 {
+                        tokio::time::sleep(Duration::from_millis(self.poll_interval_ms)).await;
+                    }
+                }
+            }
+        }
         let tx_gas = U256::from(receipt.gas_used);
         let tx_cost = tx_gas.saturating_mul(receipt.effective_gas_price);
         for h in &report.included {
-            let (success, used, cost) = match results.iter().find(|r| r.user_op_hash == *h) {
-                Some(r) => (r.success, r.actual_gas_used, r.actual_gas_cost),
-                None => (receipt.success, tx_gas, tx_cost),
+            let (success, used, cost) = match &results {
+                Some(list) => match list.iter().find(|r| r.user_op_hash == *h) {
+                    Some(r) => (r.success, r.actual_gas_used, r.actual_gas_cost),
+                    None => (receipt.success, tx_gas, tx_cost),
+                },
+                // Sonuç bilinmiyor: zaman aşımı yolundaki gibi başarılı sayma.
+                None => (false, U256::ZERO, U256::ZERO),
             };
             self.store.set_status(
                 h,
