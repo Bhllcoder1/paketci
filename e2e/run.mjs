@@ -1,6 +1,6 @@
 // paketci uçtan uca (E2E) testi: yerel anvil + EntryPoint v0.6 + paketci ikilisi.
 // Yalnızca anvil'in HERKESE AÇIK test anahtarları kullanılır (yerel devnet).
-// Kullanım: node run.mjs   (CARGO_TARGET_DIR=/mnt/m2data/paketci-target varsayılır)
+// Kullanım: node run.mjs   (CARGO_TARGET_DIR verilmezse depo içindeki target/ kullanılır)
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, openSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,7 +17,7 @@ const root = join(here, '..');
 const require = createRequire(import.meta.url);
 const art = (n) => JSON.parse(readFileSync(join(here, 'node_modules/@account-abstraction/contracts/artifacts', n + '.json'), 'utf8'));
 const ANVIL = process.env.ANVIL_BIN || join(process.env.HOME, '.foundry/bin/anvil');
-const BIN = join(process.env.CARGO_TARGET_DIR || '/mnt/m2data/paketci-target', 'release/paketci');
+const BIN = join(process.env.CARGO_TARGET_DIR || join(root, 'target'), 'release/paketci');
 const RPC_PORT = 18545, BUNDLER = '127.0.0.1:34337';
 const RPC = `http://127.0.0.1:${RPC_PORT}`, BURL = `http://${BUNDLER}`;
 
@@ -76,7 +76,7 @@ async function main() {
       if (todo === 0) {
         console.log('src tamam; derleniyor...');
         try {
-          execFileSync('nice', ['-n', '10', 'cargo', 'build', '--release'], { cwd: root, env: { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR || '/mnt/m2data/paketci-target' }, stdio: 'inherit' });
+          execFileSync('nice', ['-n', '10', 'cargo', 'build', '--release'], { cwd: root, env: { ...process.env, CARGO_TARGET_DIR: process.env.CARGO_TARGET_DIR || join(root, 'target') }, stdio: 'inherit' });
           break;
         } catch { console.log('derleme başarısız, tekrar denenecek'); }
       } else console.log(`src henüz bitmedi (todo!() = ${todo})`);
