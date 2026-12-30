@@ -5,7 +5,6 @@ Uç nokta: `POST /` (JSON-RPC 2.0, tekli ya da toplu istek). `GET /health` sağl
 Bu belgedeki **tüm istek ve yanıtlar gerçek koddan alınmıştır**: `examples/api_ornekleri.rs`, `handle_rpc` ve `router` işlevlerini bellek içi sahte bir zincirle (`tests/common/mod.rs` içindeki `SahteZincir`) çağırır ve yanıtları yazdırır:
 
 ```bash
-export CARGO_TARGET_DIR=/mnt/m2data/paketci-target
 cargo run --example api_ornekleri
 ```
 

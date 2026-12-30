@@ -1,5 +1,4 @@
 # paketci geliştirme kısayolları. Derleme çıktısı repo dışında tutulur.
-export CARGO_TARGET_DIR ?= /mnt/m2data/paketci-target
 NICE ?= nice -n 10
 IMAGE ?= paketci
 
@@ -7,7 +6,7 @@ IMAGE ?= paketci
 
 help:
 	@echo "Hedefler: build test run e2e fmt lint docker example clean"
-	@echo "  CARGO_TARGET_DIR=$(CARGO_TARGET_DIR)"
+	@echo "  CARGO_TARGET_DIR=$(or $(CARGO_TARGET_DIR),target)"
 
 build:
 	$(NICE) cargo build --release
