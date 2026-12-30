@@ -39,6 +39,10 @@ const WINDOW_MS: u64 = 60_000;
 
 /// `eth_estimateUserOperationGas` için simülasyonda kullanılan doğrulama gazı üst sınırı.
 const SIM_VERIFICATION_GAS: u64 = 5_000_000;
+/// İmzasız tahmin isteğinde simülasyona konan biçimce geçerli ECDSA imzası: `recover` revert etmez.
+const SIM_SIGNATURE: [u8; 65] = alloy_primitives::hex!(
+    "fffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c"
+);
 /// Tahmin edilen verificationGasLimit üst sınırı.
 const MAX_VERIFICATION_GAS_ESTIMATE: u64 = 5_000_000;
 /// Tahmin edilen callGasLimit üst sınırı.
@@ -447,6 +451,9 @@ async fn estimate_user_operation_gas(
         u256_to_u64(op.pre_verification_gas)
     };
     op.pre_verification_gas = U256::from(pvg_sim);
+    if op.signature.is_empty() {
+        op.signature = SIM_SIGNATURE.to_vec().into();
+    }
     if op.verification_gas_limit.is_zero() {
         op.verification_gas_limit = U256::from(SIM_VERIFICATION_GAS);
     }
